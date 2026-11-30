@@ -1,0 +1,39 @@
+{
+  "name": "keuangan-personal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aplikasi pencatatan keuangan personal dengan Next.js + Supabase",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "14.2.16",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "@supabase/ssr": "0.4.0",
+    "@supabase/supabase-js": "2.45.0",
+    "clsx": "2.1.1",
+    "tailwind-merge": "2.5.2",
+    "lucide-react": "0.453.0",
+    "date-fns": "3.6.0",
+    "date-fns-tz": "3.1.3",
+    "recharts": "2.12.7",
+    "zod": "3.23.8",
+    "react-hook-form": "7.53.0",
+    "@hookform/resolvers": "3.9.0"
+  },
+  "devDependencies": {
+    "typescript": "5.5.4",
+    "@types/node": "20.14.0",
+    "@types/react": "18.3.3",
+    "@types/react-dom": "18.3.0",
+    "tailwindcss": "3.4.10",
+    "postcss": "8.4.45",
+    "autoprefixer": "10.4.20",
+    "eslint": "8.57.0",
+    "eslint-config-next": "14.2.16"
+  }
+}
