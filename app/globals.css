@@ -4,65 +4,97 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    /* Latar belakang biru lembut yang dominan & segar */
+    --background: hsl(217, 92%, 95%);
+    --foreground: hsl(224, 65%, 18%);
 
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card: hsl(0, 0%, 100%);
+    --card-foreground: hsl(224, 65%, 18%);
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover: hsl(0, 0%, 100%);
+    --popover-foreground: hsl(224, 65%, 18%);
 
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
+    --primary: hsl(221, 83%, 53%);
+    --primary-foreground: hsl(0, 0%, 100%);
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    --secondary: hsl(216, 88%, 92%);
+    --secondary-foreground: hsl(224, 65%, 24%);
 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: hsl(216, 75%, 92%);
+    --muted-foreground: hsl(220, 35%, 42%);
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    --accent: hsl(215, 92%, 90%);
+    --accent-foreground: hsl(221, 83%, 45%);
 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: hsl(0, 84%, 60%);
+    --destructive-foreground: hsl(0, 0%, 100%);
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
+    /* Border bernuansa biru muda */
+    --border: hsl(216, 78%, 86%);
+    --input: hsl(216, 78%, 86%);
+    --ring: hsl(221, 83%, 53%);
 
-    --radius: 0.75rem;
+    --radius: 0.875rem;
+
+    /* ANISORA - Vibrant Blue Finance Tokens */
+    --anisora-primary: #2563EB;
+    --anisora-navy: #172554;
+    --anisora-dark-blue: #1E3A8A;
+    --anisora-light-blue: #DBEAFE;
+    --anisora-background: #EBF3FF;
+    --anisora-card: #FFFFFF;
+    --anisora-border: #BFDBFE;
+    --anisora-text-primary: #172554;
+    --anisora-text-secondary: #3B5998;
+    --anisora-income: #16A34A;
+    --anisora-expense: #EF4444;
+    --anisora-accent-purple: #4F46E5;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
+    /* Deep Navy & Midnight Blue Dark Mode */
+    --background: hsl(222, 62%, 9%);
+    --foreground: hsl(214, 60%, 94%);
 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
+    --card: hsl(222, 54%, 14%);
+    --card-foreground: hsl(214, 60%, 94%);
 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --popover: hsl(222, 54%, 14%);
+    --popover-foreground: hsl(214, 60%, 94%);
 
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
+    --primary: hsl(217, 91%, 60%);
+    --primary-foreground: hsl(0, 0%, 100%);
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: hsl(222, 48%, 20%);
+    --secondary-foreground: hsl(214, 70%, 90%);
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: hsl(222, 45%, 18%);
+    --muted-foreground: hsl(215, 35%, 68%);
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --accent: hsl(221, 55%, 24%);
+    --accent-foreground: hsl(213, 94%, 78%);
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: hsl(0, 72%, 55%);
+    --destructive-foreground: hsl(0, 0%, 100%);
 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 224.3 76.3% 48%;
+    --border: hsl(221, 46%, 24%);
+    --input: hsl(221, 46%, 24%);
+    --ring: hsl(217, 91%, 60%);
+
+    --radius: 0.875rem;
+
+    --anisora-primary: #3B82F6;
+    --anisora-navy: #0B152B;
+    --anisora-dark-blue: #1E3A8A;
+    --anisora-light-blue: #1E3A8A;
+    --anisora-background: #091326;
+    --anisora-card: #10203F;
+    --anisora-border: #1E3A6E;
+    --anisora-text-primary: #EFF6FF;
+    --anisora-text-secondary: #93C5FD;
+    --anisora-income: #22C55E;
+    --anisora-expense: #F87171;
+    --anisora-accent-purple: #818CF8;
   }
 }
 
@@ -72,6 +104,8 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-family: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
     font-feature-settings: "rlig" 1, "calt" 1;
+    -webkit-font-smoothing: antialiased;
   }
 }

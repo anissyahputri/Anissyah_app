@@ -1,18 +1,14 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
   hitungHealthScore,
   skorLabel,
   labelWarna,
+  type HealthScoreResult,
 } from '@/lib/health-score'
-import {
-  formatRupiah,
-  todayWIB,
-  toWIBYearMonth,
-  isTransferTx,
-} from '@/lib/format'
+import { formatRupiah } from '@/lib/format'
 import {
   BarChart,
   Bar,
@@ -29,316 +25,247 @@ import {
   TrendingUp,
   Wallet,
   PiggyBank,
-  Coins,
   Activity,
   ShieldAlert,
+  Coins,
 } from 'lucide-react'
 
-const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6']
+const COLORS = ['#2563EB', '#16A34A', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899']
 
 const MONTHS_ID = [
   'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
   'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des',
 ]
 
-type PiePeriod = 'month' | '3months' | 'year'
-
-function prevYM(ym: string, back: number): string {
-  const [y, m] = ym.split('-').map(Number)
-  const d = new Date(y, m - 1 - back, 1)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
-
 export default function AnalisisPage() {
-  const currentYM = todayWIB().slice(0, 7)
-  const [selectedYear, setSelectedYear] = useState<string>(currentYM.slice(0, 4))
-  const [piePeriod, setPiePeriod] = useState<PiePeriod>('month')
-
-  const [accounts, setAccounts] = useState<any[]>([])
-  const [transactions, setTransactions] = useState<any[]>([])
+  const [data, setData] = useState<{
+    pemasukanBulanIni: number
+    pengeluaranBulanIni: number
+    danaDarurat: number
+    danaTabungan: number
+    pemasukan3Bulan: number[]
+    cashflow: { month: number; income: number; expense: number }[]
+    expenseDist: { category: string; total: number; percentage: number }[]
+  } | null>(null)
   const [loading, setLoading] = useState(true)
+  const [health, setHealth] = useState<HealthScoreResult | null>(null)
 
-  const supabase = useMemo(() => createClient(), [])
+  const supabase = createClient()
 
   useEffect(() => {
     const load = async () => {
-      setLoading(true)
-      const [balRes, txRes] = await Promise.all([
-        supabase.from('account_balances').select('*'),
-        supabase
+      const now = new Date()
+      const nowWIB = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }))
+      const year = nowWIB.getFullYear()
+      const startOfMonth = new Date(nowWIB.getFullYear(), nowWIB.getMonth(), 1).toISOString()
+
+      const { data: balances } = await supabase.from('account_balances').select('*')
+      const rows = (balances ?? []) as Array<{
+        purpose: string
+        is_active: boolean
+        balance: number
+      }>
+      const danaDarurat = rows
+        .filter((r) => r.is_active && r.purpose === 'emergency')
+        .reduce((acc, r) => acc + Number(r.balance || 0), 0)
+      const danaTabungan = rows
+        .filter((r) => r.is_active && r.purpose === 'savings')
+        .reduce((acc, r) => acc + Number(r.balance || 0), 0)
+
+      const { data: txMonth } = await supabase
+        .from('transactions')
+        .select('amount, type, occurred_at')
+        .gte('occurred_at', startOfMonth)
+      const pemasukanBulanIni = (txMonth ?? [])
+        .filter((t) => t.type === 'income')
+        .reduce((acc, t) => acc + Number(t.amount || 0), 0)
+      const pengeluaranBulanIni = (txMonth ?? [])
+        .filter((t) => t.type === 'expense')
+        .reduce((acc, t) => acc + Number(t.amount || 0), 0)
+
+      const pemasukan3Bulan: number[] = []
+      for (let i = 1; i <= 3; i++) {
+        const d = new Date(nowWIB.getFullYear(), nowWIB.getMonth() - i, 1)
+        const start = new Date(d.getFullYear(), d.getMonth(), 1).toISOString()
+        const end = new Date(d.getFullYear(), d.getMonth() + 1, 1).toISOString()
+        const { data: tx } = await supabase
           .from('transactions')
-          .select('type, amount, occurred_at, note, categories(name)'),
-      ])
-      setAccounts(balRes.data ?? [])
-      setTransactions(txRes.data ?? [])
+          .select('amount, type, occurred_at')
+          .gte('occurred_at', start)
+          .lt('occurred_at', end)
+        const total = (tx ?? [])
+          .filter((t) => t.type === 'income')
+          .reduce((acc, t) => acc + Number(t.amount || 0), 0)
+        pemasukan3Bulan.push(total)
+      }
+
+      let cashflow: { month: number; income: number; expense: number }[] = []
+      try {
+        const { data: cf } = await supabase.rpc('monthly_cashflow', { p_year: year })
+        cashflow = (cf ?? []).map((r: any) => ({
+          month: Number(r.month),
+          income: Number(r.income || 0),
+          expense: Number(r.expense || 0),
+        }))
+      } catch {
+        /* ignore */
+      }
+
+      let expenseDist: { category: string; total: number; percentage: number }[] = []
+      try {
+        const endOfMonth = new Date(nowWIB.getFullYear(), nowWIB.getMonth() + 1, 1).toISOString()
+        const { data: dist } = await supabase.rpc('expense_distribution', {
+          p_start: startOfMonth,
+          p_end: endOfMonth,
+        })
+        expenseDist = (dist ?? []).map((r: any) => ({
+          category: r.category,
+          total: Number(r.total || 0),
+          percentage: Number(r.percentage || 0),
+        }))
+      } catch {
+        /* ignore */
+      }
+
+      setData({
+        pemasukanBulanIni,
+        pengeluaranBulanIni,
+        danaDarurat,
+        danaTabungan,
+        pemasukan3Bulan,
+        cashflow,
+        expenseDist,
+      })
+
+      setHealth(
+        hitungHealthScore({
+          pemasukanBulanIni,
+          pengeluaranBulanIni,
+          danaDarurat,
+          danaTabungan,
+          pemasukan3BulanTerakhir: pemasukan3Bulan,
+        })
+      )
+
       setLoading(false)
     }
+
     load()
   }, [supabase])
 
-  const pureTx = useMemo(
-    () =>
-      transactions
-        .filter((t) => !isTransferTx(t))
-        .map((t) => ({
-          type: t.type as 'income' | 'expense',
-          amount: Number(t.amount || 0),
-          ym: toWIBYearMonth(t.occurred_at),
-          kategori: Array.isArray(t.categories)
-            ? t.categories[0]?.name || 'Lain-lain'
-            : t.categories?.name || 'Lain-lain',
-        })),
-    [transactions]
-  )
-
-  const years = useMemo(() => {
-    const set = new Set<string>([currentYM.slice(0, 4)])
-    pureTx.forEach((t) => set.add(t.ym.slice(0, 4)))
-    return Array.from(set).sort((a, b) => b.localeCompare(a))
-  }, [pureTx, currentYM])
-
-  const danaDarurat = useMemo(
-    () =>
-      accounts
-        .filter((r) => r.is_active && r.purpose === 'emergency')
-        .reduce((s, r) => s + Number(r.balance || 0), 0),
-    [accounts]
-  )
-  const danaTabungan = useMemo(
-    () =>
-      accounts
-        .filter((r) => r.is_active && r.purpose === 'savings')
-        .reduce((s, r) => s + Number(r.balance || 0), 0),
-    [accounts]
-  )
-  const danaInvestasi = useMemo(
-    () =>
-      accounts
-        .filter((r) => r.is_active && r.purpose === 'investment')
-        .reduce((s, r) => s + Number(r.balance || 0), 0),
-    [accounts]
-  )
-
-  const pemasukanBulanIni = useMemo(
-    () =>
-      pureTx
-        .filter((t) => t.type === 'income' && t.ym === currentYM)
-        .reduce((s, t) => s + t.amount, 0),
-    [pureTx, currentYM]
-  )
-  const pengeluaranBulanIni = useMemo(
-    () =>
-      pureTx
-        .filter((t) => t.type === 'expense' && t.ym === currentYM)
-        .reduce((s, t) => s + t.amount, 0),
-    [pureTx, currentYM]
-  )
-
-  const health = useMemo(() => {
-    const prev3 = [1, 2, 3].map((idx) => {
-      const ym = prevYM(currentYM, idx)
-      return pureTx
-        .filter((t) => t.type === 'income' && t.ym === ym)
-        .reduce((s, t) => s + t.amount, 0)
-    })
-    return hitungHealthScore({
-      pemasukanBulanIni,
-      pengeluaranBulanIni,
-      danaDarurat,
-      danaTabungan,
-      danaInvestasi,
-      pemasukan3BulanTerakhir: prev3,
-    })
-  }, [
-    pureTx,
-    currentYM,
-    pemasukanBulanIni,
-    pengeluaranBulanIni,
-    danaDarurat,
-    danaTabungan,
-    danaInvestasi,
-  ])
-
-  const cashflowData = useMemo(() => {
-    return Array.from({ length: 12 }, (_, idx) => {
-      const mStr = `${selectedYear}-${String(idx + 1).padStart(2, '0')}`
-      const rows = pureTx.filter((t) => t.ym === mStr)
-      return {
-        month: idx + 1,
-        income: rows
-          .filter((t) => t.type === 'income')
-          .reduce((s, t) => s + t.amount, 0),
-        expense: rows
-          .filter((t) => t.type === 'expense')
-          .reduce((s, t) => s + t.amount, 0),
-      }
-    })
-  }, [pureTx, selectedYear])
-
-  const expenseDist = useMemo(() => {
-    const min3 = prevYM(currentYM, 2)
-    const rows = pureTx.filter((t) => {
-      if (t.type !== 'expense') return false
-      if (piePeriod === 'month') return t.ym === currentYM
-      if (piePeriod === '3months') return t.ym >= min3 && t.ym <= currentYM
-      return t.ym.startsWith(selectedYear)
-    })
-    const total = rows.reduce((s, r) => s + r.amount, 0)
-    const map = new Map<string, number>()
-    rows.forEach((r) => map.set(r.kategori, (map.get(r.kategori) || 0) + r.amount))
-    return Array.from(map.entries())
-      .map(([category, sum]) => ({
-        category,
-        total: sum,
-        percentage: total > 0 ? Math.round((sum / total) * 1000) / 10 : 0,
-      }))
-      .sort((a, b) => b.total - a.total)
-  }, [pureTx, piePeriod, currentYM, selectedYear])
-
   if (loading) {
     return (
-      <div className="flex h-[360px] items-center justify-center">
+      <div className="flex h-[420px] items-center justify-center">
         <div className="flex flex-col items-center gap-2">
-          <Activity className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Memuat analisis keuangan...
-          </p>
+          <Activity className="h-8 w-8 animate-spin text-[#2563EB]" />
+          <p className="text-sm text-slate-500 dark:text-slate-400">Memuat analisis...</p>
         </div>
       </div>
     )
   }
 
-  const circumference = 2 * Math.PI * 40
+  if (!data || !health) return null
+
+  const { pemasukanBulanIni, pengeluaranBulanIni, danaDarurat, danaTabungan, cashflow, expenseDist } = data
+  const chartData: { month: number; income: number; expense: number }[] =
+    cashflow.length > 0 ? cashflow : Array.from({ length: 12 }, (_, i) => ({ month: i + 1, income: 0, expense: 0 }))
+
+  const totalExpense = expenseDist.reduce((acc, d) => acc + d.total, 0)
+  const topExpense = expenseDist[0]
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-          Analisis & Grafik Keuangan
+      <div className="flex flex-col gap-2">
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
+          Analisis &amp; Grafik
         </h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Skor kesehatan keuangan, arus kas tahunan, dan distribusi pengeluaran per kategori.
+          Skor kesehatan keuangan, arus kas tahunan, dan distribusi pengeluaran.
         </p>
       </div>
 
-      {/* Financial Health Score */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5">
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-              Financial Health Score
-            </h2>
-            <span
-              className={`px-2.5 py-1 rounded-md text-xs font-semibold ${labelWarna(
-                health.label
-              )}`}
-            >
-              {skorLabel(health.skor)}
-            </span>
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_14px_40px_-24px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-[#13234A]">
+        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Financial Health Score</h2>
+              <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${labelWarna(health.label)}`}>
+                {skorLabel(health.skor)}
+              </span>
+            </div>
+            <div className="flex items-end gap-2">
+              <span className="text-6xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
+                {health.skor}
+              </span>
+              <span className="pb-2 text-sm font-medium text-slate-500 dark:text-slate-400">/ 100</span>
+            </div>
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{health.saran}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Pemasukan bulanan acuan: {formatRupiah(Math.round(health.P))}
+            </p>
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            P (Pemasukan bulanan acuan):{' '}
-            <strong className="text-slate-800 dark:text-slate-200">
-              {formatRupiah(Math.round(health.P))}
-            </strong>
-          </p>
-          <p className="mt-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">
-            {health.saran}
-          </p>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
-          {/* Gauge */}
-          <div className="flex flex-col items-center justify-center p-2">
-            <div className="relative h-32 w-32">
-              <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  stroke="currentColor"
-                  className="text-slate-200 dark:text-slate-800"
-                  strokeWidth="9"
-                  fill="none"
-                />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  stroke={
-                    health.skor < 40
-                      ? '#ef4444'
-                      : health.skor < 70
-                      ? '#f59e0b'
-                      : '#10b981'
-                  }
-                  strokeWidth="9"
-                  strokeLinecap="round"
-                  fill="none"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={
-                    circumference - (health.skor / 100) * circumference
-                  }
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-3xl font-bold text-slate-900 dark:text-white">
-                  {health.skor}
-                </span>
-                <span className="text-xs text-slate-500">/ 100</span>
-              </div>
+          <div className="relative h-40 w-40 shrink-0">
+            <svg className="h-full w-full" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="40" stroke="hsl(214, 3%, 91%)" strokeWidth="9" fill="none" />
+              <circle
+                cx="50"
+                cy="50"
+                r="40"
+                stroke={health.skor < 70 ? (health.skor < 40 ? '#EF4444' : '#F59E0B') : '#2563EB'}
+                strokeWidth="9"
+                fill="none"
+                strokeDasharray={`${(health.skor / 100) * 251.3} 251.3`}
+                strokeLinecap="round"
+                className="transition-all duration-1000"
+                style={{ transform: 'rotate(-90deg)', transformOrigin: 'center' }}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-4xl font-extrabold text-slate-900 dark:text-slate-50">{health.skor}</span>
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">skor</span>
             </div>
           </div>
+        </div>
 
-          {/* 3 Kartu Tahapan */}
+        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
           {health.stages.map((stage) => (
             <div
               key={stage.id}
-              className={`rounded-lg border p-4 h-full ${
+              className={`rounded-2xl border p-4 ${
                 stage.terkunci
-                  ? 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900'
-                  : 'border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/20 dark:border-emerald-800/60'
+                  ? 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60'
+                  : 'border-[#BFDBFE] bg-[#EFF6FF] dark:border-[#1E3A8A]/40 dark:bg-[#1E3A8A]/20'
               }`}
             >
-              <div className="flex items-center gap-2 mb-2">
+              <div className="flex items-center gap-2">
                 {stage.terkunci ? (
-                  <ShieldAlert className="h-4 w-4 text-slate-400" />
+                  <ShieldAlert className="h-5 w-5 text-slate-400" />
                 ) : (
-                  <Coins className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <Coins className="h-5 w-5 text-[#2563EB]" />
                 )}
-                <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                  {stage.label}
-                </span>
+                <span className="text-sm font-semibold text-slate-900 dark:text-slate-50">{stage.label}</span>
               </div>
               {stage.terkunci ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Terkunci: {stage.keterangan}
-                </p>
+                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Terkunci: {stage.keterangan}</p>
               ) : (
-                <div className="space-y-2">
-                  <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
+                <div className="mt-3 space-y-2">
+                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                     <span>Terkumpul</span>
-                    <span className="font-semibold">
-                      {formatRupiah(Math.round(stage.terkumpul))}
-                    </span>
+                    <span className="font-semibold text-slate-900 dark:text-slate-50">{formatRupiah(Math.round(stage.terkumpul))}</span>
                   </div>
-                  <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
+                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                     <span>Target</span>
-                    <span>
-                      {stage.target === Infinity
-                        ? 'Siap Berinvestasi'
-                        : formatRupiah(Math.round(stage.target))}
+                    <span className="font-semibold text-slate-900 dark:text-slate-50">
+                      {stage.target === Infinity ? '-' : formatRupiah(Math.round(stage.target))}
                     </span>
                   </div>
-                  <div className="h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-500"
-                      style={{ width: `${Math.min(stage.progres * 100, 100)}%` }}
-                    />
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                    <div className="h-full rounded-full bg-[#2563EB]" style={{ width: `${Math.min(stage.progres * 100, 100)}%` }} />
                   </div>
                   {stage.kekurangan > 0 && (
-                    <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                      Kurang: {formatRupiah(Math.round(stage.kekurangan))}
+                    <p className="text-xs font-semibold text-[#1D4ED8] dark:text-[#93C5FD]">
+                      Kekurangan: {formatRupiah(Math.round(stage.kekurangan))}
                     </p>
                   )}
                 </div>
@@ -348,200 +275,99 @@ export default function AnalisisPage() {
         </div>
       </section>
 
-      {/* Grafik Arus Kas & Pie Pengeluaran */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                Arus Kas 12 Bulan
-              </h2>
-              <p className="text-xs text-slate-500">
-                Pemasukan (hijau) vs Pengeluaran (merah)
-              </p>
-            </div>
-            <select
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
-              className="h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-900 dark:text-white"
-            >
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  Tahun {y}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="h-64">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_14px_40px_-24px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-[#13234A]">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Arus Kas Tahunan</h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', year: 'numeric' })}
+          </p>
+          <div className="mt-4 h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={cashflowData}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
-                <XAxis
-                  dataKey="month"
-                  tickFormatter={(val: number) => MONTHS_ID[val - 1]}
-                  fontSize={12}
-                />
-                <YAxis
-                  tickFormatter={(val: number) =>
-                    val >= 1_000_000
-                      ? `${(val / 1_000_000).toFixed(0)}jt`
-                      : val >= 1_000
-                      ? `${(val / 1_000).toFixed(0)}rb`
-                      : String(val)
-                  }
-                  fontSize={11}
-                  width={45}
-                />
+              <BarChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(214, 3%, 91%)" />
+                <XAxis dataKey="month" tickFormatter={(val: number) => MONTHS_ID[Number(val) - 1] || ''} />
+                <YAxis />
                 <Tooltip
                   content={({ active, payload }: any) => {
                     if (active && payload && payload.length) {
                       const d = payload[0].payload
                       return (
-                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 rounded-lg shadow-lg text-xs space-y-1">
-                          <p className="font-bold text-slate-700 dark:text-slate-300">
-                            {MONTHS_ID[d.month - 1]} {selectedYear}
-                          </p>
-                          <p className="text-emerald-600 font-semibold">
-                            Pemasukan: {formatRupiah(d.income)}
-                          </p>
-                          <p className="text-rose-600 font-semibold">
-                            Pengeluaran: {formatRupiah(d.expense)}
-                          </p>
-                          <p className="font-semibold text-slate-900 dark:text-white">
-                            Bersih: {formatRupiah(d.income - d.expense)}
-                          </p>
+                        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+                          <p className="text-xs font-semibold text-slate-500">{MONTHS_ID[d.month - 1]}</p>
+                          <p className="text-sm font-semibold text-[#16A34A]">Pemasukan: {formatRupiah(d.income)}</p>
+                          <p className="text-sm font-semibold text-[#EF4444]">Pengeluaran: {formatRupiah(d.expense)}</p>
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">Bersih: {formatRupiah(d.income - d.expense)}</p>
                         </div>
                       )
                     }
                     return null
                   }}
                 />
-                <Bar dataKey="income" fill="#10b981" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="expense" fill="#ef4444" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="income" fill="#16A34A" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="expense" fill="#EF4444" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </section>
 
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                Distribusi Pengeluaran
-              </h2>
-              <p className="text-xs text-slate-500">Proporsi pengeluaran per kategori</p>
-            </div>
-            <select
-              value={piePeriod}
-              onChange={(e) => setPiePeriod(e.target.value as PiePeriod)}
-              className="h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-900 dark:text-white"
-            >
-              <option value="month">Bulan Ini</option>
-              <option value="3months">3 Bulan Terakhir</option>
-              <option value="year">Tahun {selectedYear}</option>
-            </select>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-6 items-center">
-            <div className="w-full sm:w-1/2 h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={
-                      expenseDist.length > 0
-                        ? expenseDist
-                        : [{ category: 'Kosong', total: 1, percentage: 0 }]
-                    }
-                    dataKey="total"
-                    nameKey="category"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={55}
-                    outerRadius={85}
-                  >
-                    {(expenseDist.length > 0
-                      ? expenseDist
-                      : [{ category: 'Kosong', total: 1 }]
-                    ).map((_, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={
-                          expenseDist.length > 0
-                            ? COLORS[index % COLORS.length]
-                            : '#cbd5e1'
-                        }
-                      />
-                    ))}
-                  </Pie>
-                  {expenseDist.length > 0 && (
-                    <Tooltip
-                      formatter={(val: any) => formatRupiah(Number(val || 0))}
-                    />
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_14px_40px_-24px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-[#13234A]">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Distribusi Pengeluaran</h2>
+          <div className="mt-4 h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={expenseDist.length > 0 ? expenseDist : [{ category: 'Tidak Ada Data', total: 1, percentage: 0 }]}
+                  dataKey="total"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={70}
+                  outerRadius={100}
+                  fill="#2563EB"
+                >
+                  {(expenseDist.length > 0 ? expenseDist : [{ category: 'Tidak Ada Data', total: 1, percentage: 0 }]).map(
+                    (entry, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    )
                   )}
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-
-            <div className="w-full sm:w-1/2 space-y-2 max-h-56 overflow-y-auto">
-              {expenseDist.length === 0 ? (
-                <p className="text-sm text-slate-500 text-center py-6">
-                  Belum ada data pengeluaran pada periode ini.
-                </p>
-              ) : (
-                expenseDist.map((d, i) => (
-                  <div key={d.category} className="flex items-center gap-2.5">
-                    <span
-                      className="h-3 w-3 rounded-full shrink-0"
-                      style={{ backgroundColor: COLORS[i % COLORS.length] }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                        {d.category}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {formatRupiah(d.total)} ({d.percentage}%)
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
           </div>
-
-          {expenseDist.length > 0 && expenseDist[0].total > 0 && (
-            <p className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+          {topExpense && topExpense.total > 0 && (
+            <p className="mt-3 text-xs font-medium text-slate-700 dark:text-slate-300">
               Pengeluaran terbesar:{' '}
-              <strong className="text-slate-900 dark:text-white">
-                {expenseDist[0].category} ({expenseDist[0].percentage}%,{' '}
-                {formatRupiah(expenseDist[0].total)})
-              </strong>
+              <span className="font-semibold text-slate-900 dark:text-white">
+                {topExpense.category} ({topExpense.percentage}%, {formatRupiah(topExpense.total)})
+              </span>
             </p>
           )}
         </section>
       </div>
 
-      {/* Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          judul="Pemasukan Bulan Ini"
-          nilai={formatRupiah(pemasukanBulanIni)}
-          icon={<TrendingUp className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />}
+          icon={<TrendingUp className="h-5 w-5 text-[#16A34A]" />}
+          label="Pemasukan Bulan Ini"
+          value={formatRupiah(pemasukanBulanIni)}
+          tone="emerald"
         />
         <StatCard
-          judul="Pengeluaran Bulan Ini"
-          nilai={formatRupiah(pengeluaranBulanIni)}
-          icon={<Wallet className="h-5 w-5 text-rose-600 dark:text-rose-400" />}
+          icon={<Wallet className="h-5 w-5 text-[#EF4444]" />}
+          label="Pengeluaran Bulan Ini"
+          value={formatRupiah(pengeluaranBulanIni)}
+          tone="rose"
         />
         <StatCard
-          judul="Dana Darurat"
-          nilai={formatRupiah(danaDarurat)}
-          icon={<PiggyBank className="h-5 w-5 text-amber-600 dark:text-amber-400" />}
+          icon={<PiggyBank className="h-5 w-5 text-[#2563EB]" />}
+          label="Dana Darurat"
+          value={formatRupiah(danaDarurat)}
+          tone="blue"
         />
         <StatCard
-          judul="Dana Tabungan"
-          nilai={formatRupiah(danaTabungan)}
-          icon={<Coins className="h-5 w-5 text-blue-600 dark:text-blue-400" />}
+          icon={<PiggyBank className="h-5 w-5 text-[#8B5CF6]" />}
+          label="Dana Tabungan"
+          value={formatRupiah(danaTabungan)}
+          tone="purple"
         />
       </div>
     </div>
@@ -549,23 +375,31 @@ export default function AnalisisPage() {
 }
 
 function StatCard({
-  judul,
-  nilai,
   icon,
+  label,
+  value,
+  tone,
 }: {
-  judul: string
-  nilai: string
   icon: React.ReactNode
+  label: string
+  value: string
+  tone: 'emerald' | 'rose' | 'blue' | 'purple'
 }) {
+  const tones: Record<string, { wrap: string; value: string }> = {
+    emerald: { wrap: 'bg-[#ECFDF5] text-[#16A34A]', value: 'text-[#16A34A]' },
+    rose: { wrap: 'bg-[#FEF2F2] text-[#EF4444]', value: 'text-[#EF4444]' },
+    blue: { wrap: 'bg-[#EFF6FF] text-[#2563EB]', value: 'text-[#2563EB]' },
+    purple: { wrap: 'bg-[#F5F3FF] text-[#8B5CF6]', value: 'text-[#8B5CF6]' },
+  }
+  const t = tones[tone]
+
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-4">
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase">
-          {judul}
-        </p>
-        <div className="p-1.5 rounded bg-slate-100 dark:bg-slate-800">{icon}</div>
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_12px_30px_-22px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-[#13234A]">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</p>
+        <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${t.wrap}`}>{icon}</div>
       </div>
-      <p className="text-lg font-bold text-slate-900 dark:text-white">{nilai}</p>
+      <p className={`mt-3 text-xl font-extrabold tracking-tight lg:text-2xl ${t.value}`}>{value}</p>
     </div>
   )
 }

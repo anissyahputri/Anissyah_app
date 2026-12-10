@@ -4,125 +4,136 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
   LayoutDashboard,
-  TrendingUp,
-  TrendingDown,
-  ArrowLeftRight,
-  PieChart,
-  Target,
-  BarChart3,
   Wallet,
+  ArrowLeftRight,
+  Target,
+  PieChart,
+  Database,
   Tags,
-  FileSpreadsheet,
-  Receipt,
+  FileBarChart,
   Settings,
   LogOut,
   Menu,
-  ChevronLeft,
-  Sun,
+  TrendingUp,
+  TrendingDown,
   Moon,
+  Sun,
   type LucideIcon,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
+import { Logo } from '@/components/Logo'
 
-interface NavGroup {
-  group: string
-  items: {
-    href: string
-    label: string
-    icon: LucideIcon
-    badge?: string
-  }[]
+interface NavItem {
+  href: string
+  label: string
+  icon: LucideIcon
 }
 
-const navGroups: NavGroup[] = [
+interface NavSection {
+  title: string
+  items: NavItem[]
+}
+
+const navSections: NavSection[] = [
   {
-    group: 'Menu Utama',
+    title: 'MENU UTAMA',
     items: [
       { href: '/ringkasan', label: 'Ringkasan Keuangan', icon: LayoutDashboard },
+      { href: '/transaksi', label: 'Riwayat Transaksi', icon: Wallet },
       { href: '/pemasukan', label: 'Pemasukan', icon: TrendingUp },
       { href: '/pengeluaran', label: 'Pengeluaran', icon: TrendingDown },
       { href: '/transfer', label: 'Transfer Dana', icon: ArrowLeftRight },
     ],
   },
   {
-    group: 'Perencanaan & Analisis',
+    title: 'PERENCANAAN & ANALISIS',
     items: [
-      { href: '/anggaran', label: 'Anggaran Bulanan', icon: PieChart },
+      { href: '/anggaran', label: 'Anggaran Bulanan', icon: Target },
       { href: '/target-keuangan', label: 'Target Keuangan', icon: Target },
-      { href: '/analisis', label: 'Analisis & Grafik', icon: BarChart3 },
+      { href: '/analisis', label: 'Analisis & Grafik', icon: PieChart },
     ],
   },
   {
-    group: 'Kelola & Laporan',
+    title: 'KELOLA & LAPORAN',
     items: [
-      { href: '/sumber-dana', label: 'Sumber Dana', icon: Wallet },
+      { href: '/sumber-dana', label: 'Sumber Dana', icon: Database },
       { href: '/kategori', label: 'Kategori', icon: Tags },
-      { href: '/laporan', label: 'Laporan & Ekspor', icon: FileSpreadsheet },
-      { href: '/transaksi', label: 'Semua Transaksi', icon: Receipt },
+      { href: '/laporan', label: 'Laporan & Ekspor', icon: FileBarChart },
       { href: '/pengaturan', label: 'Pengaturan', icon: Settings },
     ],
   },
 ]
+
+const pageTitles: Record<string, string> = {
+  '/ringkasan': 'Ringkasan Keuangan',
+  '/transaksi': 'Riwayat Transaksi',
+  '/pemasukan': 'Pemasukan',
+  '/pengeluaran': 'Pengeluaran',
+  '/transfer': 'Transfer Dana',
+  '/anggaran': 'Anggaran Bulanan',
+  '/target-keuangan': 'Target Keuangan',
+  '/analisis': 'Analisis & Grafik',
+  '/sumber-dana': 'Sumber Dana',
+  '/kategori': 'Kategori',
+  '/laporan': 'Laporan & Ekspor',
+  '/pengaturan': 'Pengaturan',
+}
 
 export default function AppLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [sessionReady, setSessionReady] = useState(false)
-  const [isDark, setIsDark] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [user, setUser] = useState<{ email?: string } | null>(null)
+  const [isDark, setIsDark] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedTheme = localStorage.getItem('keuangan_theme')
-      const prefersDark = savedTheme === 'dark'
-      document.documentElement.classList.toggle('dark', prefersDark)
-      setIsDark(prefersDark)
+    const savedTheme = localStorage.getItem('anisora-theme')
+    const prefersDark = document.documentElement.classList.contains('dark')
+    if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+      document.documentElement.classList.add('dark')
+      setIsDark(true)
     }
 
     const supabase = createClient()
-
     const init = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser()
-      setUser(user ?? null)
-      setSessionReady(true)
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser()
+        setUser(user ?? null)
+      } catch (err) {
+        console.error('Gagal memuat sesi pengguna:', err)
+      }
     }
 
     init()
 
-    const { data: authListener } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        setUser(session?.user ?? null)
-        if (event === 'SIGNED_OUT') {
-          router.push('/login')
-        }
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      setUser(session?.user ?? null)
+      if (event === 'SIGNED_OUT') {
+        router.push('/login')
       }
-    )
+    })
 
     return () => {
       authListener?.subscription.unsubscribe()
     }
   }, [router])
 
-  // Tutup drawer mobile saat pindah halaman
-  useEffect(() => {
-    setMobileOpen(false)
-  }, [pathname])
-
-  const toggleTheme = () => {
-    const next = !isDark
-    setIsDark(next)
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.toggle('dark', next)
-      localStorage.setItem('keuangan_theme', next ? 'dark' : 'light')
+  const toggleDarkMode = () => {
+    const nextDark = !isDark
+    setIsDark(nextDark)
+    if (nextDark) {
+      document.documentElement.classList.add('dark')
+      localStorage.setItem('anisora-theme', 'dark')
+    } else {
+      document.documentElement.classList.remove('dark')
+      localStorage.setItem('anisora-theme', 'light')
     }
   }
 
@@ -132,153 +143,130 @@ export default function AppLayout({
     router.push('/login')
   }
 
-  if (!sessionReady) {
-    return null
+  const isActive = (href: string) => {
+    if (href === '/transaksi') {
+      return pathname === '/transaksi' || pathname.startsWith('/transaksi/')
+    }
+    return pathname === href
   }
 
-  const activeLabel =
-    navGroups
-      .flatMap((g) => g.items)
-      .find((i) => pathname === i.href || pathname.startsWith(i.href + '/'))
-      ?.label || 'Aplikasi Keuangan'
+  const currentTitle =
+    Object.entries(pageTitles).find(([key]) => pathname === key || pathname.startsWith(`${key}/`))?.[1] ??
+    'ANISORA'
 
-  return (
-    <div className="flex h-screen overflow-hidden bg-slate-50 dark:bg-slate-950">
-      {/* Sidebar Desktop & Mobile */}
-      <aside
-        className={`print:hidden fixed inset-y-0 left-0 z-30 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transition-transform duration-300 ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full'
-        } ${sidebarOpen ? 'lg:translate-x-0' : 'lg:-translate-x-full'}`}
-      >
-        <div className="flex h-full flex-col">
-          {/* Brand Header */}
-          <div className="flex h-14 items-center justify-between px-4 border-b border-slate-200 dark:border-slate-800">
-            <Link href="/ringkasan" className="flex items-center gap-2.5">
-              <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center font-bold text-white shadow-sm">
-                K
-              </div>
-              <div className="leading-tight">
-                <span className="block font-bold text-sm text-slate-900 dark:text-white">
-                  KeuanganKu
-                </span>
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                  Personal Finance
-                </span>
-              </div>
-            </Link>
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-gradient-to-b from-[#172554] via-[#1E3A8A] to-[#1D4ED8] text-white shadow-xl">
+      <div className="flex h-20 items-center border-b border-blue-400/20 px-5">
+        <Logo showTagline inverted />
+      </div>
 
-            <button
-              onClick={() => setMobileOpen(false)}
-              className="lg:hidden p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-              aria-label="Tutup menu"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3.5 py-5">
+        {navSections.map((section) => (
+          <div key={section.title}>
+            <p className="mb-2 px-3 text-[11px] font-bold tracking-wider text-blue-200/80 uppercase">
+              {section.title}
+            </p>
+            <div className="space-y-1">
+              {section.items.map((item) => {
+                const Icon = item.icon
+                const active = isActive(item.href)
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setSidebarOpen(false)}
+                    className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200 ${
+                      active
+                        ? 'bg-white text-[#1E3A8A] font-semibold shadow-md shadow-blue-950/25'
+                        : 'text-blue-100 hover:bg-white/12 hover:text-white'
+                    }`}
+                  >
+                    <Icon className={`h-4 w-4 ${active ? 'text-[#2563EB]' : 'text-blue-200'}`} />
+                    {item.label}
+                  </Link>
+                )
+              })}
+            </div>
           </div>
+        ))}
+      </nav>
 
-          {/* Daftar Menu Terkelompok */}
-          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-            {navGroups.map((section) => (
-              <div key={section.group}>
-                <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  {section.group}
-                </p>
-                <div className="space-y-1">
-                  {section.items.map((item) => {
-                    const Icon = item.icon
-                    const isActive =
-                      pathname === item.href ||
-                      pathname.startsWith(item.href + '/')
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                          isActive
-                            ? 'bg-primary text-white shadow-sm'
-                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </Link>
-                    )
-                  })}
-                </div>
-              </div>
-            ))}
-          </nav>
-
-          {/* Footer Akun & Keluar */}
-          <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-            {user?.email && (
-              <div className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-600 dark:text-slate-400 truncate">
-                {user.email}
-              </div>
-            )}
-            <button
-              onClick={handleLogout}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors"
-            >
-              <LogOut className="h-4 w-4" />
-              Keluar
-            </button>
+      <div className="border-t border-blue-400/20 bg-blue-950/30 p-4">
+        <div className="mb-3 flex items-center gap-3 px-1.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-blue-300/40 bg-blue-500 text-sm font-bold text-white shadow-sm">
+            {user?.email?.[0]?.toUpperCase() ?? 'A'}
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-white">
+              {user?.email ?? 'Anissyah'}
+            </p>
+            <p className="truncate text-xs text-blue-200">Pengguna ANISORA</p>
           </div>
         </div>
-      </aside>
+        <button
+          onClick={handleLogout}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-blue-300/30 bg-white/10 px-3 py-2 text-sm font-semibold text-white transition-all duration-200 hover:border-red-300/50 hover:bg-red-500/80"
+        >
+          <LogOut className="h-4 w-4" />
+          Keluar
+        </button>
+      </div>
+    </div>
+  )
 
-      {/* Overlay Mobile */}
-      {mobileOpen && (
+  return (
+    <div className="flex h-screen overflow-hidden bg-[#EBF3FF] dark:bg-[#091326]">
+      {sidebarOpen && (
         <div
-          className="fixed inset-0 z-20 bg-black/40 backdrop-blur-[1px] lg:hidden"
-          onClick={() => setMobileOpen(false)}
+          className="fixed inset-0 z-30 bg-blue-950/50 backdrop-blur-[2px] lg:hidden"
+          onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* Konten Utama */}
-      <div
-        className={`flex-1 flex flex-col min-w-0 overflow-hidden transition-all duration-300 print:pl-0 ${
-          sidebarOpen ? 'lg:pl-64' : 'lg:pl-0'
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 w-72 transform transition-transform duration-300 ease-out lg:hidden ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <header className="print:hidden sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between px-4 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-950/85 backdrop-blur">
+        {sidebarContent}
+      </aside>
+
+      <aside className="hidden h-full w-72 shrink-0 lg:block">
+        {sidebarContent}
+      </aside>
+
+      <div className="flex h-full min-w-0 flex-1 flex-col">
+        <header className="flex h-16 items-center justify-between border-b border-blue-200/80 bg-white/90 px-4 backdrop-blur-md dark:border-blue-900/60 dark:bg-[#0F1E3C]/90 lg:px-8">
           <div className="flex items-center gap-3">
-            {/* Tombol Buka Menu Mobile */}
             <button
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
-              aria-label="Buka navigasi"
+              onClick={() => setSidebarOpen(true)}
+              className="rounded-xl border border-blue-200 bg-blue-50 p-2 text-[#1E3A8A] transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200 lg:hidden"
+              aria-label="Buka menu"
             >
               <Menu className="h-5 w-5" />
             </button>
-
-            {/* Tombol Toggle Sidebar Desktop */}
-            <button
-              onClick={() => setSidebarOpen((v) => !v)}
-              className="hidden lg:flex p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
-              aria-label="Sembunyikan atau tampilkan sidebar"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              {activeLabel}
-            </span>
+            <h1 className="text-base font-bold text-[#172554] dark:text-blue-50 lg:text-lg">
+              {currentTitle}
+            </h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
-              onClick={toggleTheme}
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title={isDark ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+              onClick={toggleDarkMode}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-200 bg-blue-50/80 text-[#1E3A8A] transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200 dark:hover:bg-blue-900"
+              aria-label="Ubah tema warna"
+              title={isDark ? 'Mode Terang' : 'Mode Gelap'}
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#2563EB] to-[#1E3A8A] text-xs font-bold text-white shadow-sm">
+              {user?.email?.[0]?.toUpperCase() ?? 'A'}
+            </div>
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl space-y-6">{children}</div>
+        <main className="flex-1 overflow-y-auto bg-gradient-to-br from-[#EBF3FF] via-[#E2EEFF] to-[#DBEAFE] p-4 dark:from-[#091326] dark:via-[#0B1830] dark:to-[#0E1E3B] lg:p-8">
+          <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>
       </div>
     </div>

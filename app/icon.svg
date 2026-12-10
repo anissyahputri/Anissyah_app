@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="anisora-gradient" x1="0" y1="0" x2="48" y2="48">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#1E3A8A" />
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="13" fill="url(#anisora-gradient)" />
+  <path d="M13 35 L24 17 L35 35" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <path d="M19.5 28.5 H28.5" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" />
+</svg>

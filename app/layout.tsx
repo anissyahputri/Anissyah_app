@@ -1,12 +1,19 @@
 import type { Metadata } from 'next'
-import { Inter } from 'next/font/google'
+import { Plus_Jakarta_Sans } from 'next/font/google'
 import './globals.css'
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-plus-jakarta',
+  display: 'swap',
+})
 
 export const metadata: Metadata = {
-  title: 'Keuangan Personal',
-  description: 'Aplikasi pencatatan keuangan personal',
+  title: {
+    default: 'ANISORA | Smart Personal Finance',
+    template: '%s | ANISORA',
+  },
+  description: 'Aplikasi keuangan pribadi ANISORA — kelola uang, bangun masa depan.',
 }
 
 export default function RootLayout({
@@ -15,8 +22,10 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="id" className={inter.variable}>
-      <body className="min-h-screen font-sans antialiased">{children}</body>
+    <html lang="id" className={plusJakartaSans.variable}>
+      <body className="min-h-screen bg-background text-foreground antialiased">
+        {children}
+      </body>
     </html>
   )
 }
