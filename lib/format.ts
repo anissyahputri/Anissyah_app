@@ -58,7 +58,7 @@ export function parseTanggal(tgl: string, jam: string): string {
 export const maskRupiah = (v: string) =>
   v.replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 
-export const unmaskRupiah = (v: string) => Number(v.replace(/\D/g, '')) || 0
+export const unmaskRupiah = (v: string | number) => Number(String(v).replace(/\D/g, '')) || 0
 
 // Deteksi apakah transaksi adalah bagian dari Transfer Antar Sumber Dana
 export const isTransferTx = (tx: {

@@ -89,14 +89,14 @@ export default function SumberDanaPage() {
     if (editingId) {
       const res = await updateAccount(editingId, values)
       if (res.error) {
-        setFormError(res.error._form?.[0] || 'Gagal mengupdate')
+        setFormError((res.error as any)?._form?.[0] || 'Gagal menambah')
         return
       }
       setEditingId(null)
     } else {
       const res = await createAccount(values)
       if (res.error) {
-        setFormError(res.error._form?.[0] || 'Gagal menambah')
+        setFormError((res.error as any)?._form?.[0] || 'Gagal menambah')
         return
       }
     }

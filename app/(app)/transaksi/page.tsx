@@ -157,7 +157,7 @@ export default function TransaksiPage() {
   const currentPage = Math.min(page, totalPages)
   const paged = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
-  const onSubmit = async (values: typeof form.defaultValues) => {
+  const onSubmit = async (values: { account_id: string; amount: string; category_id: string; tgl: string; jam: string; note: string }) => {
     setFormError(null)
     const rawAmount = unmaskRupiah(values.amount)
     const payload: TransactionFormValues = {
@@ -172,14 +172,14 @@ export default function TransaksiPage() {
     if (editingId) {
       const res = await updateTransaction(editingId, isExpense ? 'expense' : 'income', payload)
       if (res.error) {
-        setFormError(res.error._form?.[0] || 'Gagal mengupdate transaksi')
+        setFormError((res.error as any)._form?.[0] || 'Gagal mengupdate transaksi')
         return
       }
       setEditingId(null)
     } else {
       const res = await createTransaction(isExpense ? 'expense' : 'income', payload)
       if (res.error) {
-        setFormError(res.error._form?.[0] || 'Gagal menambah transaksi')
+        setFormError((res.error as any)._form?.[0] || 'Gagal menambah transaksi')
         return
       }
     }
@@ -548,7 +548,7 @@ function DialogForm({
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">Rp</span>
               <input
                 {...form.register('amount', {
-                  onChange: (e) => {
+                  onChange: (e: any) => {
                     form.setValue('amount', e.target.value.replace(/\D/g, ''), { shouldValidate: true })
                   }
                 })}
